@@ -1,0 +1,10 @@
+{
+  "name": "spanai by phalabo",
+  "description": "Interactive AI featured resume builder that helps you draft your CV in real time as you type, with target job match and optimization, professional templates, cookie save, PDF export, and job match update!",
+  "requestFramePermissions": [
+    "microphone"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

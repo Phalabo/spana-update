@@ -1,0 +1,1238 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Authenticated user account (candidate, employer, or admin) with native auth credentials, verification status, credit wallet, and subscription state.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique user identifier."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["candidate", "employer", "admin"],
+          "description": "RBAC role assigned to the user."
+        },
+        "idNumber": {
+          "type": "string",
+          "minLength": 13,
+          "maxLength": 13,
+          "pattern": "^[0-9]{13}$",
+          "description": "South African 13-digit ID number (candidates)."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254,
+          "description": "Email address (required for employers/admins, optional for candidates)."
+        },
+        "passwordHash": {
+          "type": "string",
+          "minLength": 20,
+          "maxLength": 256,
+          "description": "bcrypt/Argon2 password hash. Never exposed to clients."
+        },
+        "fullName": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Display name of the user."
+        },
+        "verificationStatus": {
+          "type": "string",
+          "enum": ["unverified", "basic_verified", "biometric_verified", "flagged"],
+          "description": "Tiered Smile ID verification state."
+        },
+        "creditBalance": {
+          "type": "number",
+          "description": "Employer pay-as-you-go wallet balance in ZAR."
+        },
+        "subscriptionTier": {
+          "type": "string",
+          "enum": ["none", "starter", "growth", "enterprise"],
+          "description": "Employer monthly subscription plan."
+        },
+        "subscriptionQuota": {
+          "type": "number",
+          "description": "Remaining monthly verification quota bundled with subscription."
+        },
+        "subscriptionStatus": {
+          "type": "string",
+          "enum": ["inactive", "active", "past_due", "cancelled"],
+          "description": "Paystack subscription billing state."
+        },
+        "reviewFlag": {
+          "type": "boolean",
+          "description": "Database flag marking unverified or discrepant profiles for admin review."
+        },
+        "flagReason": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Automated or admin review reason when flagged."
+        },
+        "isMasterAdmin": {
+          "type": "boolean",
+          "description": "Whether user is the verified Master Admin."
+        },
+        "jobMatchFrequency": {
+          "type": "string",
+          "enum": ["every_2_days", "realtime", "daily", "weekly"],
+          "description": "Candidate matched job notification cadence (default every 2 days)."
+        },
+        "jobMatchOptOut": {
+          "type": "boolean",
+          "description": "Whether the user has unsubscribed / turned off matched job emails."
+        },
+        "jobMatchUnsubscribedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp when the user unsubscribed from job match emails."
+        },
+        "adOptOut": {
+          "type": "boolean",
+          "description": "Whether the user has opted out of advertisements and promotional emails."
+        },
+        "interestsProfile": {
+          "type": "object",
+          "description": "Server-computed career interest weights for ad targeting."
+        },
+        "subscriptionStartedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Initial activation timestamp for annual subscription."
+        },
+        "subscriptionExpiresAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Next renewal/expiry timestamp for annual subscription."
+        },
+        "lastPaymentAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp of last confirmed subscription payment."
+        },
+        "lastPaymentAmountZar": {
+          "type": "number",
+          "description": "ZAR amount of last confirmed payment."
+        },
+        "lastPaymentReference": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Paystack reference of last confirmed payment."
+        },
+        "renewalRemindersSent": {
+          "type": "array",
+          "description": "List of milestone reminder keys sent for the current billing cycle."
+        },
+        "lastOnlineAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp when the candidate was last online."
+        },
+        "lastAutoMatchedEmailAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp of last automated matched job alert email."
+        },
+        "notifiedVacancyIds": {
+          "type": "array",
+          "description": "Permanent record of vacancy IDs already emailed or notified to avoid duplicates."
+        },
+        "dismissedVacancyIds": {
+          "type": "array",
+          "description": "Vacancy IDs dismissed by the user."
+        },
+        "sentVacancyCanonicalKeys": {
+          "type": "array",
+          "description": "Permanent record of canonical vacancy URLs and title+company hashes already emailed to avoid duplicate emails."
+        },
+        "matchedJobsSentHistory": {
+          "type": "array",
+          "description": "Persistent log of sent matched vacancies and timestamps."
+        },
+        "matchedJobsEmailSendTimestamps": {
+          "type": "array",
+          "description": "Timestamps of matched job alert email dispatches for cadence checks."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update timestamp."
+        }
+      },
+      "required": [
+        "uid",
+        "role",
+        "passwordHash",
+        "verificationStatus",
+        "creditBalance",
+        "subscriptionTier",
+        "subscriptionStatus",
+        "reviewFlag",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Company": {
+      "title": "Company",
+      "description": "Employer company record with CIPC registration verification state.",
+      "type": "object",
+      "properties": {
+        "companyId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "companyName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 200
+        },
+        "registrationNumber": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 40,
+          "pattern": "^[A-Za-z0-9/\\-]+$"
+        },
+        "cipcStatus": {
+          "type": "string",
+          "enum": ["pending", "active", "deregistered", "flagged"]
+        },
+        "verificationFlag": {
+          "type": "boolean"
+        },
+        "directorVerified": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "companyId",
+        "ownerUid",
+        "registrationNumber",
+        "cipcStatus",
+        "verificationFlag",
+        "createdAt"
+      ]
+    },
+    "Job": {
+      "title": "Job",
+      "description": "Job posting published by a verified employer.",
+      "type": "object",
+      "properties": {
+        "jobId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "companyId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 180
+        },
+        "description": {
+          "type": "string",
+          "minLength": 20,
+          "maxLength": 10000
+        },
+        "requiredSkills": {
+          "type": "array",
+          "description": "List of required skills (max 30 entries)."
+        },
+        "isFeatured": {
+          "type": "boolean"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["draft", "open", "paused", "closed"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "jobId",
+        "companyId",
+        "ownerUid",
+        "title",
+        "description",
+        "requiredSkills",
+        "isFeatured",
+        "status",
+        "createdAt"
+      ]
+    },
+    "Application": {
+      "title": "Application",
+      "description": "Candidate job application with parsed resume JSON and AI match ranking.",
+      "type": "object",
+      "properties": {
+        "applicationId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "jobId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "companyId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "candidateId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "resumeParsedData": {
+          "type": "object",
+          "description": "Structured JSON parsed from PDF/DOCX resume."
+        },
+        "aiMatchScore": {
+          "type": "number",
+          "description": "Normalized AI match score (0 to 100)."
+        },
+        "aiMatchReasoning": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "Concise AI ranking justification."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["applied", "shortlisted", "rejected", "hired"]
+        },
+        "biometricCheckStatus": {
+          "type": "string",
+          "enum": ["not_required", "pending", "passed", "failed", "flagged"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "applicationId",
+        "jobId",
+        "companyId",
+        "candidateId",
+        "resumeParsedData",
+        "aiMatchScore",
+        "aiMatchReasoning",
+        "status",
+        "createdAt"
+      ]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Paystack payment transaction record for candidate verification, employer credits, or subscriptions.",
+      "type": "object",
+      "properties": {
+        "transactionId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "amountZAR": {
+          "type": "number"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "cv_basic",
+            "cv_clean_docs",
+            "verified_profile_annual",
+            "ad_strip",
+            "ad_strip_bid"
+          ]
+        },
+        "paystackReference": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "success", "failed", "refunded"]
+        },
+        "planLabel": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "paidAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "renewable": {
+          "type": "boolean"
+        },
+        "timestamp": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "transactionId",
+        "userId",
+        "amountZAR",
+        "type",
+        "paystackReference",
+        "status",
+        "timestamp"
+      ]
+    },
+    "VerificationLog": {
+      "title": "VerificationLog",
+      "description": "Audit log of Smile ID (Tier 1 & Tier 2) and CIPC verification checks.",
+      "type": "object",
+      "properties": {
+        "verificationId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "companyId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "provider": {
+          "type": "string",
+          "enum": ["smile_id", "cipc"]
+        },
+        "tier": {
+          "type": "string",
+          "enum": ["basic_lookup", "biometric_liveness", "cipc_company"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "verified", "failed", "flagged"]
+        },
+        "flagged": {
+          "type": "boolean"
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "verificationId",
+        "provider",
+        "tier",
+        "status",
+        "flagged",
+        "createdAt"
+      ]
+    },
+    "AdminMarker": {
+      "title": "AdminMarker",
+      "description": "Server-managed administrator role registry.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "NotificationLog": {
+      "title": "NotificationLog",
+      "description": "Transactional email dispatch audit log.",
+      "type": "object",
+      "properties": {
+        "logId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "recipientEmail": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "template": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "status": {
+          "type": "string",
+          "enum": ["sent", "queued", "failed"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["logId", "recipientEmail", "template", "status", "createdAt"]
+    },
+    "CandidateProfile": {
+      "title": "CandidateProfile",
+      "description": "Authenticated candidate's saved CV profile synced across devices via Firebase login.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "template": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "accentColor": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 20
+        },
+        "resume": {
+          "type": "object",
+          "description": "Candidate CV resume object stored as native Firestore map."
+        },
+        "targetJob": {
+          "type": "object",
+          "description": "Optional target job advert and ATS keywords saved with the candidate profile."
+        },
+        "currentFormStep": {
+          "type": "number",
+          "description": "Last active step (1-10) in the step-by-step CV builder."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "template", "accentColor", "resume", "createdAt", "updatedAt"]
+    },
+    "QualificationDirectoryEntry": {
+      "title": "QualificationDirectoryEntry",
+      "description": "Verified South African career-vs-qualification deep-link directory refreshed every Sunday at 02:00 SAST.",
+      "type": "object",
+      "properties": {
+        "entryId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "career_category": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "qualification_title": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "saqa_id": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "nqf_level": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "institution_name": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "direct_programme_url": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "last_verified_date": {
+          "type": "string",
+          "maxLength": 40
+        }
+      },
+      "required": [
+        "entryId",
+        "career_category",
+        "qualification_title",
+        "nqf_level",
+        "institution_name",
+        "direct_programme_url",
+        "last_verified_date"
+      ]
+    },
+    "DirectoryIndexQueueEntry": {
+      "title": "DirectoryIndexQueueEntry",
+      "description": "Missing South African qualification URLs queued during Mode A matching for weekly Mode B Google Search Grounding indexing.",
+      "type": "object",
+      "properties": {
+        "queueId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "career_track": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "qualification_title": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "nqf_level": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "institution_name": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "queued_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "indexed", "rejected"]
+        }
+      },
+      "required": [
+        "queueId",
+        "career_track",
+        "qualification_title",
+        "nqf_level",
+        "institution_name",
+        "queued_at",
+        "status"
+      ]
+    },
+    "SaDirectoryCatalogEntry": {
+      "title": "SaDirectoryCatalogEntry",
+      "description": "Monthly updated South African Primary/High/Secondary schools, Public/Private colleges, Universities, courses/streams, and certifications directory.",
+      "type": "object",
+      "properties": {
+        "entryId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": { "type": "string", "maxLength": 240 },
+        "category": {
+          "type": "string",
+          "enum": ["school", "college", "university", "college_course", "certification"]
+        },
+        "subCategory": { "type": "string", "maxLength": 120 },
+        "province": { "type": "string", "maxLength": 80 },
+        "updatedMonth": { "type": "string", "maxLength": 12 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["entryId", "name", "category", "subCategory", "updatedMonth", "updatedAt"]
+    },
+    "MatchAssessment": {
+      "title": "MatchAssessment",
+      "description": "Persisted compatibility evaluation linking candidate CV hash and vacancy hash for continuous, non-redundant recruitment matching.",
+      "type": "object",
+      "properties": {
+        "assessmentId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "candidateUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "employerUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "vacancyId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "candidateHash": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "vacancyHash": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "overallScore": {
+          "type": "number"
+        },
+        "classification": {
+          "type": "string",
+          "enum": ["Excellent match", "Strong match", "Potential match", "Limited match", "Low match"]
+        },
+        "mandatoryOverrideFlag": {
+          "type": "boolean"
+        },
+        "stale": {
+          "type": "boolean"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["assessmentId", "vacancyId", "candidateHash", "vacancyHash", "overallScore", "classification", "updatedAt"]
+    },
+    "MatchAuditLog": {
+      "title": "MatchAuditLog",
+      "description": "Immutable sequential matching audit log recording mandatory qualification gate outcomes, matched keywords, semantic similarity score, and weighted breakdown.",
+      "type": "object",
+      "properties": {
+        "auditId": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "pipelineVersion": { "type": "string", "maxLength": 32 },
+        "candidateUid": { "type": "string", "maxLength": 128 },
+        "employerUid": { "type": "string", "maxLength": 128 },
+        "candidateHash": { "type": "string", "maxLength": 64 },
+        "vacancyId": { "type": "string", "maxLength": 128 },
+        "vacancyTitle": { "type": "string", "maxLength": 240 },
+        "company": { "type": "string", "maxLength": 200 },
+        "vacancyHash": { "type": "string", "maxLength": 64 },
+        "vacancyTextHash": { "type": "string", "maxLength": 64 },
+        "vacancyExtractionMethod": { "type": "string", "enum": ["local_rules", "llm", "pre_extracted"] },
+        "canonicalTitleCompanyHash": { "type": "string", "maxLength": 64 },
+        "normalizedApplicationUrl": { "type": "string", "maxLength": 800 },
+        "gateResult": { "type": "object" },
+        "secondaryConstraintsResult": { "type": "object" },
+        "lexicalDetails": { "type": "object" },
+        "semanticDetails": { "type": "object" },
+        "weightedBreakdown": { "type": "object" },
+        "finalScore": { "type": "number" },
+        "isMatch": { "type": "boolean" },
+        "classification": { "type": "string", "maxLength": 60 },
+        "canonicalSnapshot": { "type": "object" }
+      },
+      "required": ["auditId", "timestamp", "vacancyId", "candidateHash", "vacancyHash", "canonicalTitleCompanyHash", "finalScore", "isMatch"]
+    },
+    "Advertisement": {
+      "title": "Advertisement",
+      "description": "Rectangular advertisement strip placement in Explore and Apply priced dynamically by frequent user count.",
+      "type": "object",
+      "properties": {
+        "adId": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "companyName": { "type": "string", "maxLength": 200 },
+        "placement": { "type": "string", "enum": ["explore", "apply", "both"] },
+        "headline": { "type": "string", "maxLength": 160 },
+        "body": { "type": "string", "maxLength": 400 },
+        "ctaText": { "type": "string", "maxLength": 60 },
+        "targetUrl": { "type": "string", "maxLength": 500 },
+        "durationDays": { "type": "number" },
+        "priceZar": { "type": "number" },
+        "frequentUsersSnapshot": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending_payment", "active", "queued_replacement", "expired", "paused"] },
+        "startsAt": { "type": "string", "format": "date-time" },
+        "endsAt": { "type": "string", "format": "date-time" },
+        "lastPaidAt": { "type": "string", "format": "date-time" },
+        "renewalRemindersSent": { "type": "array" },
+        "bidCount": { "type": "number" },
+        "currentHighestBidZar": { "type": "number" },
+        "highestBidId": { "type": "string", "maxLength": 128 },
+        "leadingBidderUid": { "type": "string", "maxLength": 128 },
+        "leadingBidderCompanyId": { "type": "string", "maxLength": 128 },
+        "leadingBidderCompanyName": { "type": "string", "maxLength": 200 },
+        "replacementLockedAdId": { "type": "string", "maxLength": 128 },
+        "replacesAdId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["adId", "ownerUid", "companyName", "placement", "headline", "durationDays", "priceZar", "status", "createdAt", "updatedAt"]
+    },
+    "AdBid": {
+      "title": "AdBid",
+      "description": "Competitive replacement bid placed by a logged-in company (or current booker defending slot) to lock in the next ad strip period.",
+      "type": "object",
+      "properties": {
+        "bidId": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "targetAdId": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "targetAdOwnerUid": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bidderUid": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bidderCompanyId": { "type": "string", "maxLength": 128 },
+        "bidderCompanyName": { "type": "string", "maxLength": 200 },
+        "bidderEmail": { "type": "string", "maxLength": 254 },
+        "isCurrentOwnerDefense": { "type": "boolean" },
+        "amountZar": { "type": "number" },
+        "chargedAmountZar": { "type": "number" },
+        "durationDays": { "type": "number" },
+        "placement": { "type": "string", "enum": ["explore", "apply", "both"] },
+        "slotPosition": { "type": "number" },
+        "headline": { "type": "string", "maxLength": 160 },
+        "body": { "type": "string", "maxLength": 400 },
+        "ctaText": { "type": "string", "maxLength": 60 },
+        "targetUrl": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["pending_payment", "leading", "outbid", "activated", "refund_pending", "cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["bidId", "targetAdId", "targetAdOwnerUid", "bidderUid", "bidderCompanyName", "amountZar", "chargedAmountZar", "status", "createdAt", "updatedAt"]
+    },
+    "ScraperTarget": {
+      "title": "ScraperTarget",
+      "description": "Admin-managed external job portal site or direct vacancy URL included in multi-portal scrapes.",
+      "type": "object",
+      "properties": {
+        "targetId": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "portalId": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "sector": { "type": "string", "enum": ["public_sector", "institution", "company"] },
+        "baseUrl": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "entryUrls": { "type": "array", "description": "Bounded list (1-20) of entry URLs to crawl." },
+        "allowedHosts": { "type": "array", "description": "Bounded list (0-20) of allowed hostnames." },
+        "defaultProvince": { "type": "string", "maxLength": 80 },
+        "defaultOrg": { "type": "string", "maxLength": 160 },
+        "industry": { "type": "string", "maxLength": 120 },
+        "enabled": { "type": "boolean" },
+        "deleted": { "type": "boolean" },
+        "isBuiltinOverride": { "type": "boolean" },
+        "addedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["targetId", "portalId", "name", "sector", "baseUrl", "entryUrls", "enabled", "createdAt", "updatedAt"]
+    },
+    "ScrapedVacancy": {
+      "title": "ScrapedVacancy",
+      "description": "Crawled South African vacancy record with source-link originalText, pre-computed qualification deductions, and Step 2 analysis stored in Firestore.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "jobTitle": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "departmentOrCompany": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "portalId": { "type": "string", "minLength": 2, "maxLength": 128 },
+        "portalName": { "type": "string", "maxLength": 160 },
+        "department": { "type": "string", "maxLength": 200 },
+        "institution": { "type": "string", "maxLength": 200 },
+        "directorate": { "type": "string", "maxLength": 200 },
+        "numberOfPosts": { "type": "string", "maxLength": 64 },
+        "employmentType": { "type": "string", "maxLength": 80 },
+        "sector": { "type": "string", "enum": ["public_sector", "institution", "company"] },
+        "location": { "type": "string", "maxLength": 160 },
+        "province": { "type": "string", "maxLength": 80 },
+        "industry": { "type": "string", "maxLength": 120 },
+        "requiredQualifications": { "type": "array" },
+        "advantageousRequirements": { "type": "array" },
+        "duties": { "type": "array" },
+        "notes": { "type": "array" },
+        "contradictions": { "type": "array" },
+        "enquiries": { "type": "string", "maxLength": 240 },
+        "closingDate": { "type": "string", "maxLength": 64 },
+        "closingDateRaw": { "type": "string", "maxLength": 120 },
+        "salary": { "type": "string", "maxLength": 240 },
+        "referenceNumber": { "type": "string", "maxLength": 120 },
+        "postingUrl": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "sourceUrl": { "type": "string", "maxLength": 1000 },
+        "originalText": { "type": "string", "maxLength": 80000 },
+        "originalTextSource": { "type": "string", "enum": ["source_url", "listing_page", "table_row"] },
+        "sourceScrapedAt": { "type": "string", "maxLength": 64 },
+        "discoveredFromUrl": { "type": "string", "maxLength": 1000 },
+        "scrapedAt": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "description": { "type": "string", "maxLength": 20000 },
+        "experienceRequired": { "type": "string", "maxLength": 240 },
+        "educationRequired": { "type": "string", "maxLength": 240 },
+        "minimumQualification": { "type": "string", "maxLength": 240 },
+        "licenseRequired": { "type": "string", "maxLength": 160 },
+        "skills": { "type": "array" },
+        "qualificationsUnclear": { "type": "boolean" },
+        "analysis": { "type": "object" },
+        "textHash": { "type": "string", "maxLength": 128 },
+        "extractionMethod": { "type": "string", "enum": ["local_rules", "llm"] },
+        "mandatoryQualifications": { "type": "array" },
+        "preferredSkills": { "type": "array" },
+        "deducedRequirements": { "type": "object" },
+        "extractedParameters": { "type": "object" },
+        "qualificationRequirements": {
+          "type": "object",
+          "description": "SAQA/NQF-grounded vacancy qualification requirements resolved via indexed Firebase lookup + hybrid Gemini resolution."
+        },
+        "deductionSummary": { "type": "string", "maxLength": 500 },
+        "deducedAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "jobTitle", "departmentOrCompany", "portalId", "sector", "postingUrl", "scrapedAt", "createdAt", "updatedAt"]
+    },
+    "VacancyTextDeduction": {
+      "title": "VacancyTextDeduction",
+      "description": "SHA-256 hash-keyed vacancy requirement deduction cache storing clarity verdict, mandatory qualifications, preferred skills, and deduced bundle.",
+      "type": "object",
+      "properties": {
+        "textHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "extractionMethod": {
+          "type": "string",
+          "enum": ["local_rules", "llm"]
+        },
+        "isStructuredAndUnambiguous": { "type": "boolean" },
+        "clarityScore": { "type": "number" },
+        "mandatoryQualifications": { "type": "array" },
+        "preferredSkills": { "type": "array" },
+        "educationRequired": { "type": "string", "maxLength": 240 },
+        "experienceRequired": { "type": "string", "maxLength": 240 },
+        "licenseRequired": { "type": "string", "maxLength": 160 },
+        "deducedRequirements": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "textHash",
+        "extractionMethod",
+        "isStructuredAndUnambiguous",
+        "clarityScore",
+        "mandatoryQualifications",
+        "preferredSkills",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "VacancyAnalysis": {
+      "title": "VacancyAnalysis",
+      "description": "Cached Step 2 structured Gemini analysis of a scraped vacancy keyed by SHA-256 of sourceUrl and originalText.",
+      "type": "object",
+      "properties": {
+        "textHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "sourceUrl": { "type": "string", "maxLength": 800 },
+        "analysis": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["textHash", "sourceUrl", "analysis", "updatedAt"]
+    },
+    "CvExtraction": {
+      "title": "CvExtraction",
+      "description": "Cached Step 4 structured JSON extraction of a candidate CV keyed by SHA-256 fingerprint.",
+      "type": "object",
+      "properties": {
+        "cvHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "extractedCv": { "type": "object" },
+        "modelUsed": { "type": "string", "maxLength": 120 },
+        "extractedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["cvHash", "extractedCv", "modelUsed", "extractedAt"]
+    },
+    "RequirementMatch": {
+      "title": "RequirementMatch",
+      "description": "Cached Step 4 per-requirement CV evaluation keyed by SHA-256 of CV hash and vacancy analysis hash.",
+      "type": "object",
+      "properties": {
+        "matchId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "cvHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "analysisHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "evaluations": { "type": "array" },
+        "evaluatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["matchId", "cvHash", "analysisHash", "evaluations", "evaluatedAt"]
+    },
+    "QualificationReference": {
+      "title": "QualificationReference",
+      "description": "Canonical South African SAQA / NQF qualification reference record scraped and normalized for indexed vacancy & CV qualification matching.",
+      "type": "object",
+      "properties": {
+        "saqaId": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 300 },
+        "normalizedTitle": { "type": "string", "minLength": 2, "maxLength": 300 },
+        "qualificationType": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "nqfLevel": { "type": "number" },
+        "subFramework": { "type": "string", "enum": ["HEQSF", "OQSF", "GFETQSF", "LEGACY"] },
+        "fieldOfLearning": { "type": "string", "maxLength": 160 },
+        "ofoCodes": { "type": "array" },
+        "jobTitles": { "type": "array" },
+        "searchTokens": { "type": "array" },
+        "aliases": { "type": "array" },
+        "sourceUrl": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["active", "inactive"] },
+        "contentHash": { "type": "string", "maxLength": 128 },
+        "lastScrapedAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "saqaId",
+        "title",
+        "normalizedTitle",
+        "qualificationType",
+        "nqfLevel",
+        "subFramework",
+        "fieldOfLearning",
+        "searchTokens",
+        "aliases",
+        "sourceUrl",
+        "status",
+        "lastScrapedAt"
+      ]
+    },
+    "QualificationScrapeRun": {
+      "title": "QualificationScrapeRun",
+      "description": "Telemetry run log for background SAQA/NQF qualification scraper executions.",
+      "type": "object",
+      "properties": {
+        "runId": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "startedAt": { "type": "string", "maxLength": 64 },
+        "completedAt": { "type": "string", "maxLength": 64 },
+        "sourceLinksProcessed": { "type": "number" },
+        "sourceUrls": { "type": "array" },
+        "recordsAdded": { "type": "number" },
+        "recordsUpdated": { "type": "number" },
+        "recordsDeactivated": { "type": "number" },
+        "errors": { "type": "array" },
+        "status": { "type": "string", "enum": ["running", "completed", "completed_with_errors", "failed"] },
+        "triggeredBy": { "type": "string", "maxLength": 120 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "runId",
+        "startedAt",
+        "sourceLinksProcessed",
+        "recordsAdded",
+        "recordsUpdated",
+        "errors",
+        "status"
+      ]
+    },
+    "Vacancy": {
+      "title": "Vacancy",
+      "description": "Canonical vacancy document storing structured SAQA/NQF qualificationRequirements alongside vacancy fields.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "company": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "sector": { "type": "string", "enum": ["public_sector", "institution", "company"] },
+        "portalId": { "type": "string", "maxLength": 128 },
+        "postingUrl": { "type": "string", "maxLength": 1000 },
+        "scrapedAt": { "type": "string", "maxLength": 64 },
+        "qualificationRequirements": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "company", "sector", "scrapedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Native auth user profiles, credentials, verification status, credits, and subscription state."
+    },
+    "/companies/{companyId}": {
+      "schema": { "$ref": "#/entities/Company" },
+      "description": "Employer organizations with CIPC registration and verification flags."
+    },
+    "/jobs/{jobId}": {
+      "schema": { "$ref": "#/entities/Job" },
+      "description": "Employer job vacancies with requiredSkills and featured state."
+    },
+    "/applications/{applicationId}": {
+      "schema": { "$ref": "#/entities/Application" },
+      "description": "Candidate applications with parsed resume JSON, AI match score, and shortlist state."
+    },
+    "/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/Transaction" },
+      "description": "Paystack payment ledger for R24 candidate verifications, credit top-ups, and subscriptions."
+    },
+    "/verifications/{verificationId}": {
+      "schema": { "$ref": "#/entities/VerificationLog" },
+      "description": "Smile ID and CIPC asynchronous verification audit logs."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminMarker" },
+      "description": "Server-provisioned administrator access registry."
+    },
+    "/notification_logs/{logId}": {
+      "schema": { "$ref": "#/entities/NotificationLog" },
+      "description": "Server-side transactional email dispatch audit logs."
+    },
+    "/profiles/{uid}": {
+      "schema": { "$ref": "#/entities/CandidateProfile" },
+      "description": "Owner-only candidate CV backup and template preferences synced with Firebase Google sign-in."
+    },
+    "/qualification_directory/{entryId}": {
+      "schema": { "$ref": "#/entities/QualificationDirectoryEntry" },
+      "description": "Server-verified South African qualification deep-links maintained weekly every Sunday 01:00–01:15 SAST."
+    },
+    "/directory_index_queue/{queueId}": {
+      "schema": { "$ref": "#/entities/DirectoryIndexQueueEntry" },
+      "description": "Server-managed queue of missing qualification links awaiting Mode B directory indexing."
+    },
+    "/sa_directory_catalog/{entryId}": {
+      "schema": { "$ref": "#/entities/SaDirectoryCatalogEntry" },
+      "description": "South African schools, colleges, universities, college courses, and certifications maintained monthly on the 1st at 01:00–01:30 SAST."
+    },
+    "/match_assessments/{assessmentId}": {
+      "schema": { "$ref": "#/entities/MatchAssessment" },
+      "description": "Server-computed compatibility assessments cached by CV & vacancy content hash and invalidated automatically on material updates."
+    },
+    "/match_audit_logs/{auditId}": {
+      "schema": { "$ref": "#/entities/MatchAuditLog" },
+      "description": "Explainable sequential matching audit trail detailing mandatory qualification gate outcome, matched keywords, semantic similarity, and weighted score breakdown."
+    },
+    "/advertisements/{adId}": {
+      "schema": { "$ref": "#/entities/Advertisement" },
+      "description": "Active rectangular ad strip campaigns in Explore and Apply priced by frequent active users."
+    },
+    "/ad_bids/{bidId}": {
+      "schema": { "$ref": "#/entities/AdBid" },
+      "description": "Competitive replacement bids to lock in ad strips upon expiry."
+    },
+    "/scraper_targets/{targetId}": {
+      "schema": { "$ref": "#/entities/ScraperTarget" },
+      "description": "Admin-managed external job portal sites and links queued for manual or scheduled crawling."
+    },
+    "/scraped_vacancies/{vacancyId}": {
+      "schema": { "$ref": "#/entities/ScrapedVacancy" },
+      "description": "Persisted crawled vacancies with pre-computed qualification deductions for instant loading."
+    },
+    "/vacancy_text_deductions/{textHash}": {
+      "schema": { "$ref": "#/entities/VacancyTextDeduction" },
+      "description": "Hash-keyed local database cache of extracted mandatory qualifications and preferred skills mapped directly to SHA-256 vacancy text hash."
+    },
+    "/vacancy_analyses/{textHash}": {
+      "schema": { "$ref": "#/entities/VacancyAnalysis" },
+      "description": "Cached Step 2 structured Gemini vacancy analyses keyed by SHA-256 hash."
+    },
+    "/cv_extractions/{cvHash}": {
+      "schema": { "$ref": "#/entities/CvExtraction" },
+      "description": "Cached Step 4 structured candidate CV JSON extractions keyed by SHA-256 hash."
+    },
+    "/requirement_matches/{matchId}": {
+      "schema": { "$ref": "#/entities/RequirementMatch" },
+      "description": "Cached Step 4 per-requirement CV evaluation statuses and evidence."
+    },
+    "/qualifications_reference/{saqaId}": {
+      "schema": { "$ref": "#/entities/QualificationReference" },
+      "description": "Canonical South African SAQA/NQF qualification reference index synced in batches of 500."
+    },
+    "/qualification_scrape_runs/{runId}": {
+      "schema": { "$ref": "#/entities/QualificationScrapeRun" },
+      "description": "Execution telemetry logs for background SAQA/NQF qualification reference scraper runs."
+    },
+    "/vacancies/{vacancyId}": {
+      "schema": { "$ref": "#/entities/Vacancy" },
+      "description": "Canonical vacancies mirroring resolved qualificationRequirements and SAQA/NQF metadata."
+    }
+  }
+}

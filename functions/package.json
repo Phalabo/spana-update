@@ -1,0 +1,26 @@
+{
+  "name": "spana-ats-functions",
+  "version": "1.0.0",
+  "description": "Firebase Cloud Functions v2 serverless triggers and webhooks for Spana by Phalabo ATS",
+  "main": "lib/index.js",
+  "engines": {
+    "node": "22"
+  },
+  "scripts": {
+    "build": "tsc",
+    "serve": "npm run build && firebase emulators:start --only functions",
+    "deploy": "firebase deploy --only functions"
+  },
+  "dependencies": {
+    "@google/genai": "^1.0.0",
+    "firebase-admin": "^13.0.0",
+    "firebase-functions": "^6.0.0",
+    "nodemailer": "^6.9.15"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/nodemailer": "^6.4.15",
+    "typescript": "^5.6.0"
+  },
+  "private": true
+}

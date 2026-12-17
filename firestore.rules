@@ -1,0 +1,701 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 4 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isMasterAdmin() {
+      return isVerifiedUser() &&
+        request.auth.token.email is string &&
+        (request.auth.token.email.lower() == 'f.masingi@gmail.com' ||
+         request.auth.token.email.lower() == 'feyzmasingi@gmail.com');
+    }
+
+    function isAdmin() {
+      return isMasterAdmin() || (isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isBoundedStringList(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || arr[0] is string);
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidUser(data) {
+      return data.keys().hasAll([
+          'uid', 'role', 'passwordHash', 'verificationStatus',
+          'creditBalance', 'subscriptionTier', 'subscriptionStatus',
+          'reviewFlag', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'role', 'isMasterAdmin', 'idNumber', 'email', 'passwordHash', 'fullName',
+          'verificationStatus', 'creditBalance', 'subscriptionTier',
+          'subscriptionQuota', 'subscriptionStatus', 'jobMatchFrequency', 'jobMatchOptOut',
+          'jobMatchUnsubscribedAt', 'adOptOut',
+          'interestsProfile', 'reviewFlag', 'flagReason', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        data.role in ['candidate', 'employer', 'admin'] &&
+        (!('isMasterAdmin' in data) || data.isMasterAdmin is bool) &&
+        data.passwordHash is string && data.passwordHash.size() >= 20 && data.passwordHash.size() <= 256 &&
+        data.verificationStatus in ['unverified', 'basic_verified', 'biometric_verified', 'flagged'] &&
+        data.creditBalance is number && data.creditBalance >= 0 && data.creditBalance <= 1000000 &&
+        data.subscriptionTier in ['none', 'starter', 'growth', 'enterprise', 'verified_annual'] &&
+        data.subscriptionStatus in ['inactive', 'active', 'past_due', 'cancelled', 'expired'] &&
+        (!('jobMatchFrequency' in data) || data.jobMatchFrequency in ['every_2_days', 'realtime', 'daily', 'weekly']) &&
+        (!('jobMatchOptOut' in data) || data.jobMatchOptOut is bool) &&
+        (!('jobMatchUnsubscribedAt' in data) || (data.jobMatchUnsubscribedAt is string && data.jobMatchUnsubscribedAt.size() <= 64)) &&
+        (!('adOptOut' in data) || data.adOptOut is bool) &&
+        (!('interestsProfile' in data) || data.interestsProfile is map) &&
+        data.reviewFlag is bool &&
+        (!('idNumber' in data) || (data.idNumber is string && data.idNumber.matches('^[0-9]{13}$'))) &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 254)) &&
+        (!('fullName' in data) || (data.fullName is string && data.fullName.size() <= 160)) &&
+        (!('subscriptionQuota' in data) || (data.subscriptionQuota is number && data.subscriptionQuota >= 0 && data.subscriptionQuota <= 10000)) &&
+        (!('flagReason' in data) || (data.flagReason is string && data.flagReason.size() <= 500)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCompany(data) {
+      return data.keys().hasAll([
+          'companyId', 'ownerUid', 'registrationNumber',
+          'cipcStatus', 'verificationFlag', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'companyId', 'ownerUid', 'companyName', 'registrationNumber',
+          'cipcStatus', 'verificationFlag', 'directorVerified', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.companyId) &&
+        isValidId(data.ownerUid) &&
+        data.registrationNumber is string && data.registrationNumber.size() >= 6 && data.registrationNumber.size() <= 40 &&
+        data.registrationNumber.matches('^[A-Za-z0-9/\\-]+$') &&
+        data.cipcStatus in ['pending', 'active', 'deregistered', 'flagged'] &&
+        data.verificationFlag is bool &&
+        (!('companyName' in data) || (data.companyName is string && data.companyName.size() >= 2 && data.companyName.size() <= 200)) &&
+        (!('directorVerified' in data) || data.directorVerified is bool) &&
+        data.createdAt is timestamp &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidJob(data) {
+      return data.keys().hasAll([
+          'jobId', 'companyId', 'ownerUid', 'title',
+          'description', 'requiredSkills', 'isFeatured', 'status', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'jobId', 'companyId', 'ownerUid', 'title',
+          'description', 'requiredSkills', 'isFeatured', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.jobId) &&
+        isValidId(data.companyId) &&
+        isValidId(data.ownerUid) &&
+        data.title is string && data.title.size() >= 3 && data.title.size() <= 180 &&
+        data.description is string && data.description.size() >= 20 && data.description.size() <= 10000 &&
+        data.requiredSkills is list && data.requiredSkills.size() > 0 && data.requiredSkills.size() <= 30 &&
+        data.requiredSkills[0] is string && data.requiredSkills[0].size() <= 80 &&
+        data.isFeatured is bool &&
+        data.status in ['draft', 'open', 'paused', 'closed'] &&
+        data.createdAt is timestamp &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidApplication(data) {
+      return data.keys().hasAll([
+          'applicationId', 'jobId', 'companyId', 'candidateId',
+          'resumeParsedData', 'aiMatchScore', 'aiMatchReasoning', 'status', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'applicationId', 'jobId', 'companyId', 'candidateId',
+          'resumeParsedData', 'aiMatchScore', 'aiMatchReasoning',
+          'status', 'biometricCheckStatus', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.applicationId) &&
+        isValidId(data.jobId) &&
+        isValidId(data.companyId) &&
+        isValidId(data.candidateId) &&
+        data.resumeParsedData is map &&
+        data.aiMatchScore is number && data.aiMatchScore >= 0 && data.aiMatchScore <= 100 &&
+        data.aiMatchReasoning is string && data.aiMatchReasoning.size() <= 2000 &&
+        data.status in ['applied', 'shortlisted', 'rejected', 'hired'] &&
+        (!('biometricCheckStatus' in data) || data.biometricCheckStatus in ['not_required', 'pending', 'passed', 'failed', 'flagged']) &&
+        data.createdAt is timestamp &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidCandidateProfile(data) {
+      return data.keys().hasAll([
+          'uid', 'email', 'template', 'accentColor', 'resume', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'template', 'accentColor', 'resume', 'targetJob', 'currentFormStep', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() <= 254 &&
+        (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 160)) &&
+        data.template is string && data.template.size() >= 1 && data.template.size() <= 60 &&
+        data.accentColor is string && data.accentColor.size() >= 4 && data.accentColor.size() <= 20 &&
+        data.resume is map && data.resume.keys().size() <= 30 &&
+        (!('targetJob' in data) || (data.targetJob is map && data.targetJob.keys().size() <= 20)) &&
+        (!('currentFormStep' in data) || (data.currentFormStep is number && data.currentFormStep >= 1 && data.currentFormStep <= 10)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidScraperTarget(data) {
+      return data.keys().hasAll([
+          'targetId', 'portalId', 'name', 'sector', 'baseUrl',
+          'entryUrls', 'enabled', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'targetId', 'portalId', 'name', 'sector', 'baseUrl', 'entryUrls', 'allowedHosts',
+          'defaultProvince', 'defaultOrg', 'industry', 'enabled',
+          'deleted', 'isBuiltinOverride', 'addedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.targetId) &&
+        isValidId(data.portalId) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 160 &&
+        data.sector in ['public_sector', 'institution', 'company'] &&
+        data.baseUrl is string && data.baseUrl.size() >= 1 && data.baseUrl.size() <= 500 &&
+        data.entryUrls is list && data.entryUrls.size() > 0 && data.entryUrls.size() <= 20 &&
+        data.entryUrls[0] is string && data.entryUrls[0].size() <= 1000 &&
+        (!('allowedHosts' in data) || isBoundedStringList(data.allowedHosts, 20)) &&
+        (!('defaultProvince' in data) || (data.defaultProvince is string && data.defaultProvince.size() <= 80)) &&
+        (!('defaultOrg' in data) || (data.defaultOrg is string && data.defaultOrg.size() <= 160)) &&
+        (!('industry' in data) || (data.industry is string && data.industry.size() <= 120)) &&
+        data.enabled is bool &&
+        (!('deleted' in data) || data.deleted is bool) &&
+        (!('isBuiltinOverride' in data) || data.isBuiltinOverride is bool) &&
+        (!('addedBy' in data) || (data.addedBy is string && data.addedBy.size() <= 128)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidScrapedVacancy(data) {
+      return data.keys().hasAll([
+          'id', 'jobTitle', 'departmentOrCompany', 'portalId',
+          'sector', 'postingUrl', 'scrapedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'jobTitle', 'departmentOrCompany', 'portalId', 'portalName',
+          'department', 'institution', 'directorate', 'numberOfPosts', 'employmentType', 'sector',
+          'location', 'province', 'industry', 'requiredQualifications', 'advantageousRequirements',
+          'duties', 'notes', 'contradictions', 'enquiries', 'closingDate', 'closingDateRaw', 'salary', 'referenceNumber',
+          'postingUrl', 'sourceUrl', 'originalText', 'originalTextSource', 'sourceScrapedAt',
+          'discoveredFromUrl', 'scrapedAt', 'description', 'experienceRequired',
+          'educationRequired', 'minimumQualification', 'licenseRequired', 'skills',
+          'qualificationsUnclear', 'analysis', 'textHash', 'extractionMethod',
+          'mandatoryQualifications', 'preferredSkills', 'deducedRequirements',
+          'extractedParameters', 'qualificationRequirements', 'deductionSummary', 'deducedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.jobTitle is string && data.jobTitle.size() >= 1 && data.jobTitle.size() <= 240 &&
+        data.departmentOrCompany is string && data.departmentOrCompany.size() >= 1 && data.departmentOrCompany.size() <= 200 &&
+        data.portalId is string && data.portalId.size() >= 2 && data.portalId.size() <= 128 &&
+        (!('portalName' in data) || (data.portalName is string && data.portalName.size() <= 160)) &&
+        (!('department' in data) || (data.department is string && data.department.size() <= 200)) &&
+        (!('institution' in data) || (data.institution is string && data.institution.size() <= 200)) &&
+        (!('directorate' in data) || (data.directorate is string && data.directorate.size() <= 200)) &&
+        (!('numberOfPosts' in data) || (data.numberOfPosts is string && data.numberOfPosts.size() <= 64)) &&
+        (!('employmentType' in data) || (data.employmentType is string && data.employmentType.size() <= 80)) &&
+        data.sector in ['public_sector', 'institution', 'company'] &&
+        (!('location' in data) || (data.location is string && data.location.size() <= 160)) &&
+        (!('province' in data) || (data.province is string && data.province.size() <= 80)) &&
+        (!('industry' in data) || (data.industry is string && data.industry.size() <= 120)) &&
+        (!('requiredQualifications' in data) || isBoundedStringList(data.requiredQualifications, 60)) &&
+        (!('advantageousRequirements' in data) || isBoundedStringList(data.advantageousRequirements, 40)) &&
+        (!('duties' in data) || isBoundedStringList(data.duties, 60)) &&
+        (!('notes' in data) || isBoundedStringList(data.notes, 30)) &&
+        (!('contradictions' in data) || isBoundedStringList(data.contradictions, 30)) &&
+        (!('enquiries' in data) || (data.enquiries is string && data.enquiries.size() <= 240)) &&
+        (!('closingDate' in data) || (data.closingDate is string && data.closingDate.size() <= 64)) &&
+        (!('closingDateRaw' in data) || (data.closingDateRaw is string && data.closingDateRaw.size() <= 120)) &&
+        (!('salary' in data) || (data.salary is string && data.salary.size() <= 240)) &&
+        (!('referenceNumber' in data) || (data.referenceNumber is string && data.referenceNumber.size() <= 120)) &&
+        data.postingUrl is string && data.postingUrl.size() >= 1 && data.postingUrl.size() <= 1000 &&
+        (!('sourceUrl' in data) || (data.sourceUrl is string && data.sourceUrl.size() <= 1000)) &&
+        (!('originalText' in data) || (data.originalText is string && data.originalText.size() <= 80000)) &&
+        (!('originalTextSource' in data) || data.originalTextSource in ['source_url', 'listing_page', 'table_row']) &&
+        (!('sourceScrapedAt' in data) || (data.sourceScrapedAt is string && data.sourceScrapedAt.size() <= 64)) &&
+        (!('discoveredFromUrl' in data) || (data.discoveredFromUrl is string && data.discoveredFromUrl.size() <= 1000)) &&
+        data.scrapedAt is string && data.scrapedAt.size() >= 1 && data.scrapedAt.size() <= 64 &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 20000)) &&
+        (!('experienceRequired' in data) || (data.experienceRequired is string && data.experienceRequired.size() <= 240)) &&
+        (!('educationRequired' in data) || (data.educationRequired is string && data.educationRequired.size() <= 240)) &&
+        (!('minimumQualification' in data) || (data.minimumQualification is string && data.minimumQualification.size() <= 240)) &&
+        (!('licenseRequired' in data) || (data.licenseRequired is string && data.licenseRequired.size() <= 160)) &&
+        (!('skills' in data) || isBoundedStringList(data.skills, 60)) &&
+        (!('qualificationsUnclear' in data) || data.qualificationsUnclear is bool) &&
+        (!('analysis' in data) || (data.analysis is map && data.analysis.keys().size() <= 30)) &&
+        (!('textHash' in data) || (data.textHash is string && data.textHash.size() <= 128)) &&
+        (!('extractionMethod' in data) || data.extractionMethod in ['local_rules', 'llm']) &&
+        (!('mandatoryQualifications' in data) || isBoundedStringList(data.mandatoryQualifications, 60)) &&
+        (!('preferredSkills' in data) || isBoundedStringList(data.preferredSkills, 60)) &&
+        (!('deducedRequirements' in data) || (data.deducedRequirements is map && data.deducedRequirements.keys().size() <= 30)) &&
+        (!('extractedParameters' in data) || (data.extractedParameters is map && data.extractedParameters.keys().size() <= 30)) &&
+        (!('qualificationRequirements' in data) || (data.qualificationRequirements is map && data.qualificationRequirements.keys().size() <= 30)) &&
+        (!('deductionSummary' in data) || (data.deductionSummary is string && data.deductionSummary.size() <= 500)) &&
+        (!('deducedAt' in data) || (data.deducedAt is string && data.deducedAt.size() <= 64)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidQualificationReference(data) {
+      return data.keys().hasAll([
+          'saqaId', 'title', 'normalizedTitle', 'qualificationType',
+          'nqfLevel', 'subFramework', 'fieldOfLearning', 'searchTokens',
+          'aliases', 'sourceUrl', 'status', 'lastScrapedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'saqaId', 'title', 'normalizedTitle', 'qualificationType',
+          'nqfLevel', 'subFramework', 'fieldOfLearning', 'ofoCodes', 'jobTitles',
+          'searchTokens', 'aliases', 'sourceUrl', 'status',
+          'contentHash', 'lastScrapedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.saqaId) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 300 &&
+        data.normalizedTitle is string && data.normalizedTitle.size() >= 2 && data.normalizedTitle.size() <= 300 &&
+        data.qualificationType is string && data.qualificationType.size() >= 2 && data.qualificationType.size() <= 120 &&
+        data.nqfLevel is number && data.nqfLevel >= 1 && data.nqfLevel <= 10 &&
+        data.subFramework in ['HEQSF', 'OQSF', 'GFETQSF', 'LEGACY'] &&
+        data.fieldOfLearning is string && data.fieldOfLearning.size() <= 160 &&
+        (!('ofoCodes' in data) || isBoundedStringList(data.ofoCodes, 30)) &&
+        (!('jobTitles' in data) || isBoundedStringList(data.jobTitles, 30)) &&
+        isBoundedStringList(data.searchTokens, 60) &&
+        isBoundedStringList(data.aliases, 60) &&
+        data.sourceUrl is string && data.sourceUrl.size() <= 1000 &&
+        data.status in ['active', 'inactive'] &&
+        (!('contentHash' in data) || (data.contentHash is string && data.contentHash.size() <= 128)) &&
+        data.lastScrapedAt is string && data.lastScrapedAt.size() <= 64 &&
+        (!('createdAt' in data) || data.createdAt is timestamp) &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidQualificationScrapeRun(data) {
+      return data.keys().hasAll([
+          'runId', 'startedAt', 'sourceLinksProcessed',
+          'recordsAdded', 'recordsUpdated', 'errors', 'status'
+        ]) &&
+        data.keys().hasOnly([
+          'runId', 'startedAt', 'completedAt', 'sourceLinksProcessed', 'sourceUrls',
+          'recordsAdded', 'recordsUpdated', 'recordsDeactivated', 'errors', 'status',
+          'triggeredBy', 'updatedAt'
+        ]) &&
+        isValidId(data.runId) &&
+        data.startedAt is string && data.startedAt.size() <= 64 &&
+        (!('completedAt' in data) || (data.completedAt is string && data.completedAt.size() <= 64)) &&
+        data.sourceLinksProcessed is number && data.sourceLinksProcessed >= 0 &&
+        (!('sourceUrls' in data) || isBoundedStringList(data.sourceUrls, 50)) &&
+        data.recordsAdded is number && data.recordsAdded >= 0 &&
+        data.recordsUpdated is number && data.recordsUpdated >= 0 &&
+        (!('recordsDeactivated' in data) || (data.recordsDeactivated is number && data.recordsDeactivated >= 0)) &&
+        data.errors is list && data.errors.size() <= 100 &&
+        data.status in ['running', 'completed', 'completed_with_errors', 'failed'] &&
+        (!('triggeredBy' in data) || (data.triggeredBy is string && data.triggeredBy.size() <= 120)) &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidVacancy(data) {
+      return data.keys().hasAll(['id', 'title', 'company', 'sector', 'scrapedAt']) &&
+        data.keys().hasOnly([
+          'id', 'title', 'company', 'sector', 'portalId', 'postingUrl',
+          'scrapedAt', 'qualificationRequirements', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 240 &&
+        data.company is string && data.company.size() >= 1 && data.company.size() <= 200 &&
+        data.sector in ['public_sector', 'institution', 'company'] &&
+        (!('portalId' in data) || (data.portalId is string && data.portalId.size() <= 128)) &&
+        (!('postingUrl' in data) || (data.postingUrl is string && data.postingUrl.size() <= 1000)) &&
+        data.scrapedAt is string && data.scrapedAt.size() <= 64 &&
+        (!('qualificationRequirements' in data) || (data.qualificationRequirements is map && data.qualificationRequirements.keys().size() <= 30)) &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    // --- Collection Rules ---
+
+    // 1. Users (Strict PII & PasswordHash Protection; server-authoritative mutations)
+    match /users/{uid} {
+      allow get: if isValidId(uid) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(uid) && isAdmin() && isValidUser(incoming()) &&
+        incoming().uid == uid && incoming().createdAt is timestamp && incoming().updatedAt is timestamp;
+      allow update: if isValidId(uid) && isAdmin() && isValidUser(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt is timestamp &&
+        (
+          (isMasterAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'role', 'verificationStatus', 'reviewFlag', 'flagReason', 'updatedAt'
+          ])) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'verificationStatus', 'reviewFlag', 'flagReason', 'updatedAt'
+          ])
+        );
+      allow delete: if false;
+    }
+
+    // 2. Companies
+    match /companies/{companyId} {
+      allow get: if isValidId(companyId) && (
+        isAdmin() ||
+        (isSignedIn() && existing().ownerUid == request.auth.uid)
+      );
+      allow list: if isAdmin() || (isSignedIn() && existing().ownerUid == request.auth.uid);
+      allow create: if isValidId(companyId) && isVerifiedUser() &&
+        isValidCompany(incoming()) &&
+        incoming().companyId == companyId &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().cipcStatus == 'pending' &&
+        incoming().verificationFlag == true &&
+        incoming().createdAt is timestamp;
+      allow update: if isValidId(companyId) && isValidCompany(incoming()) && (
+        (isAdmin() &&
+          incoming().companyId == existing().companyId &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt is timestamp &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['cipcStatus', 'verificationFlag', 'directorVerified', 'updatedAt'])) ||
+        (isVerifiedUser() &&
+          existing().ownerUid == request.auth.uid &&
+          incoming().companyId == existing().companyId &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().cipcStatus == existing().cipcStatus &&
+          incoming().verificationFlag == existing().verificationFlag &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt is timestamp &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['companyName', 'updatedAt']))
+      );
+      allow delete: if false;
+    }
+
+    // 3. Jobs
+    match /jobs/{jobId} {
+      allow get: if isValidId(jobId) && (
+        isAdmin() ||
+        (resource != null && (
+          existing().status == 'open' ||
+          (isSignedIn() && existing().ownerUid == request.auth.uid)
+        ))
+      );
+      allow list: if isAdmin() || existing().status == 'open' || (isSignedIn() && existing().ownerUid == request.auth.uid);
+      allow create: if isValidId(jobId) && isVerifiedUser() &&
+        isValidJob(incoming()) &&
+        incoming().jobId == jobId &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().isFeatured == false &&
+        incoming().createdAt is timestamp &&
+        exists(/databases/$(database)/documents/companies/$(incoming().companyId)) &&
+        get(/databases/$(database)/documents/companies/$(incoming().companyId)).data.ownerUid == request.auth.uid;
+      allow update: if isValidId(jobId) && isValidJob(incoming()) && (
+        isAdmin() ||
+        (isVerifiedUser() &&
+          existing().ownerUid == request.auth.uid &&
+          existing().status != 'closed' &&
+          incoming().jobId == existing().jobId &&
+          incoming().companyId == existing().companyId &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt is timestamp &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'requiredSkills', 'status', 'updatedAt']))
+      );
+      allow delete: if false;
+    }
+
+    // 4. Applications
+    match /applications/{applicationId} {
+      allow get: if isValidId(applicationId) && (
+        isAdmin() ||
+        (isSignedIn() && (
+          existing().candidateId == request.auth.uid ||
+          get(/databases/$(database)/documents/companies/$(existing().companyId)).data.ownerUid == request.auth.uid
+        ))
+      );
+      allow list: if isAdmin() || (isSignedIn() && existing().candidateId == request.auth.uid);
+      allow create: if isValidId(applicationId) && isVerifiedUser() &&
+        isValidApplication(incoming()) &&
+        incoming().applicationId == applicationId &&
+        incoming().candidateId == request.auth.uid &&
+        incoming().status == 'applied' &&
+        incoming().aiMatchScore == 0 &&
+        incoming().aiMatchReasoning == 'Pending AI evaluation' &&
+        incoming().createdAt == request.time &&
+        exists(/databases/$(database)/documents/jobs/$(incoming().jobId)) &&
+        get(/databases/$(database)/documents/jobs/$(incoming().jobId)).data.status == 'open' &&
+        get(/databases/$(database)/documents/jobs/$(incoming().jobId)).data.companyId == incoming().companyId;
+      allow update: if isValidId(applicationId) && isValidApplication(incoming()) && (
+        isAdmin() ||
+        (isVerifiedUser() &&
+          existing().status != 'hired' &&
+          get(/databases/$(database)/documents/companies/$(existing().companyId)).data.ownerUid == request.auth.uid &&
+          incoming().applicationId == existing().applicationId &&
+          incoming().jobId == existing().jobId &&
+          incoming().companyId == existing().companyId &&
+          incoming().candidateId == existing().candidateId &&
+          incoming().aiMatchScore == existing().aiMatchScore &&
+          incoming().aiMatchReasoning == existing().aiMatchReasoning &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+      );
+      allow delete: if false;
+    }
+
+    // 5. Transactions (Read-only for owner/admin; created & finalized exclusively by server/Paystack webhook)
+    match /transactions/{transactionId} {
+      allow get: if isValidId(transactionId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+      allow create, update, delete: if false;
+    }
+
+    // 6. Verifications Audit Trail (Server-written only)
+    match /verifications/{verificationId} {
+      allow get: if isValidId(verificationId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+      allow create, update, delete: if false;
+    }
+
+    // 7. Admins & Notification Logs (Admin/Master Admin managed)
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isMasterAdmin());
+      allow list, create, update, delete: if isMasterAdmin();
+    }
+
+    match /notification_logs/{logId} {
+      allow get, list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // 8. Candidate CV Profiles (Owner-only save & cross-device restore)
+    match /profiles/{uid} {
+      allow get: if isValidId(uid) && isOwner(uid);
+      allow list: if false;
+      allow create: if isValidId(uid) && isVerifiedUser() && isOwner(uid) &&
+        isValidCandidateProfile(incoming()) &&
+        incoming().uid == uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(uid) && isVerifiedUser() && isOwner(uid) &&
+        isValidCandidateProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'email', 'displayName', 'template', 'accentColor', 'resume', 'targetJob', 'currentFormStep', 'updatedAt'
+        ]);
+      allow delete: if isValidId(uid) && isOwner(uid);
+    }
+
+    // 9. Verified SA Qualification Directory (Server-written only; signed-in/admin read)
+    match /qualification_directory/{entryId} {
+      allow get: if isValidId(entryId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create, update, delete: if false;
+    }
+
+    // 11. Weekly Directory Indexing Queue (Server-written only; admin audit read)
+    match /directory_index_queue/{queueId} {
+      allow get: if isValidId(queueId) && isAdmin();
+      allow list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // 12. South African Directory Catalog (Server-written only; signed-in read)
+    match /sa_directory_catalog/{entryId} {
+      allow get: if isValidId(entryId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create, update, delete: if false;
+    }
+
+    // 13. Match Assessments (Server-written only; owner/employer/admin scoped read)
+    match /match_assessments/{assessmentId} {
+      allow get: if isValidId(assessmentId) && (
+        isAdmin() ||
+        (isSignedIn() && (
+          existing().candidateUid == request.auth.uid ||
+          existing().employerUid == request.auth.uid
+        ))
+      );
+      allow list: if isAdmin() || (
+        isSignedIn() && (
+          existing().candidateUid == request.auth.uid ||
+          existing().employerUid == request.auth.uid
+        )
+      );
+      allow create, update, delete: if false;
+    }
+
+    // 13b. Explainable Match Audit Logs (Server-written only; admin trace read)
+    match /match_audit_logs/{auditId} {
+      allow get: if isValidId(auditId) && isAdmin();
+      allow list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // 14. Ad Strips (Active placements publicly readable; checkout/activation server-side)
+    match /advertisements/{adId} {
+      allow get: if isValidId(adId) && (isAdmin() || (resource != null && (existing().status == 'active' || (isSignedIn() && existing().ownerUid == request.auth.uid))));
+      allow list: if isAdmin() || existing().status == 'active' || (isSignedIn() && existing().ownerUid == request.auth.uid);
+      allow create, update, delete: if false;
+    }
+
+    // 17. Ad Strip Replacement Bids (Server-written only; bidder/target owner/admin scoped read; zero get() in list)
+    match /ad_bids/{bidId} {
+      allow get: if isValidId(bidId) && (
+        isAdmin() ||
+        (isSignedIn() && (existing().bidderUid == request.auth.uid || existing().targetAdOwnerUid == request.auth.uid))
+      );
+      allow list: if isAdmin() || (
+        isSignedIn() && (existing().bidderUid == request.auth.uid || existing().targetAdOwnerUid == request.auth.uid)
+      );
+      allow create, update, delete: if false;
+    }
+
+    // 18. Admin Scraper Targets (Verified Admin CRUD via Client SDK or server)
+    match /scraper_targets/{targetId} {
+      allow get: if isValidId(targetId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(targetId) && isAdmin() && isValidScraperTarget(incoming()) &&
+        incoming().targetId == targetId &&
+        incoming().portalId == targetId &&
+        incoming().createdAt is timestamp &&
+        incoming().updatedAt is timestamp;
+      allow update: if isValidId(targetId) && isAdmin() && isValidScraperTarget(incoming()) &&
+        incoming().targetId == existing().targetId &&
+        incoming().portalId == existing().portalId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt is timestamp &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'sector', 'baseUrl', 'entryUrls', 'allowedHosts',
+          'defaultProvince', 'defaultOrg', 'industry', 'enabled',
+          'deleted', 'isBuiltinOverride', 'addedBy', 'updatedAt'
+        ]);
+      allow delete: if isValidId(targetId) && isAdmin();
+    }
+
+    // 19. Scraped & Pre-Deduced Vacancies (Admin CRUD + public scoped sector read)
+    match /scraped_vacancies/{vacancyId} {
+      allow get: if isValidId(vacancyId) && (
+        isAdmin() ||
+        (resource != null && existing().sector in ['public_sector', 'institution', 'company'])
+      );
+      allow list: if isAdmin() || existing().sector in ['public_sector', 'institution', 'company'];
+      allow create: if isValidId(vacancyId) && isAdmin() && isValidScrapedVacancy(incoming()) &&
+        incoming().id == vacancyId &&
+        incoming().createdAt is timestamp &&
+        incoming().updatedAt is timestamp;
+      allow update: if isValidId(vacancyId) && isAdmin() && isValidScrapedVacancy(incoming()) &&
+        incoming().id == vacancyId &&
+        (!('id' in existing()) || !(existing().id is string) || existing().id.size() < 4 || existing().id.size() > 128 || incoming().id == existing().id) &&
+        (!('portalId' in existing()) || !(existing().portalId is string) || existing().portalId.size() < 2 || existing().portalId.size() > 128 || incoming().portalId == existing().portalId) &&
+        (!('createdAt' in existing()) || !(existing().createdAt is timestamp) || incoming().createdAt == existing().createdAt) &&
+        incoming().updatedAt is timestamp &&
+        incoming().diff(existing()).addedKeys().hasOnly([
+          'id', 'jobTitle', 'departmentOrCompany', 'portalId', 'portalName',
+          'department', 'institution', 'directorate', 'numberOfPosts', 'employmentType',
+          'sector', 'location', 'province', 'industry',
+          'requiredQualifications', 'advantageousRequirements', 'duties', 'notes', 'contradictions', 'enquiries',
+          'closingDate', 'closingDateRaw', 'salary', 'referenceNumber',
+          'postingUrl', 'sourceUrl', 'originalText', 'originalTextSource', 'sourceScrapedAt',
+          'discoveredFromUrl', 'scrapedAt', 'description', 'experienceRequired', 'educationRequired',
+          'minimumQualification', 'licenseRequired', 'skills', 'qualificationsUnclear', 'analysis',
+          'textHash', 'extractionMethod', 'mandatoryQualifications', 'preferredSkills',
+          'deducedRequirements', 'extractedParameters', 'qualificationRequirements',
+          'deductionSummary', 'deducedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().diff(existing()).changedKeys().hasOnly([
+          'id', 'jobTitle', 'departmentOrCompany', 'portalId', 'portalName',
+          'department', 'institution', 'directorate', 'numberOfPosts', 'employmentType',
+          'sector', 'location', 'province', 'industry',
+          'requiredQualifications', 'advantageousRequirements', 'duties', 'notes', 'contradictions', 'enquiries',
+          'closingDate', 'closingDateRaw', 'salary', 'referenceNumber',
+          'postingUrl', 'sourceUrl', 'originalText', 'originalTextSource', 'sourceScrapedAt',
+          'discoveredFromUrl', 'scrapedAt', 'description', 'experienceRequired', 'educationRequired',
+          'minimumQualification', 'licenseRequired', 'skills', 'qualificationsUnclear', 'analysis',
+          'textHash', 'extractionMethod', 'mandatoryQualifications', 'preferredSkills',
+          'deducedRequirements', 'extractedParameters', 'qualificationRequirements',
+          'deductionSummary', 'deducedAt', 'createdAt', 'updatedAt'
+        ]);
+      allow delete: if isValidId(vacancyId) && isAdmin();
+    }
+
+    // 20. Hash-Keyed Vacancy Requirement Deductions (Server-written only; hash lookup by signed-in users, list for admin)
+    match /vacancy_text_deductions/{textHash} {
+      allow get: if isValidId(textHash) && isSignedIn();
+      allow list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // 21. Step 2 Cached Vacancy Analyses (Server-written only; hash lookup by signed-in users, list for admin)
+    match /vacancy_analyses/{textHash} {
+      allow get: if isValidId(textHash) && isSignedIn();
+      allow list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // 22. Step 4 Cached CV Extractions (Server-written only; admin audit read only to protect PII)
+    match /cv_extractions/{cvHash} {
+      allow get: if isValidId(cvHash) && isAdmin();
+      allow list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // 23. Step 4 Cached Requirement Match Evaluations (Server-written only; admin audit read)
+    match /requirement_matches/{matchId} {
+      allow get: if isValidId(matchId) && isAdmin();
+      allow list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // 24. Canonical SAQA/NQF Qualifications Reference (Server-written only; active records readable by signed-in users, all by admins)
+    match /qualifications_reference/{saqaId} {
+      allow get: if isValidId(saqaId) && (isAdmin() || (isSignedIn() && existing().status == 'active'));
+      allow list: if isAdmin() || (isSignedIn() && existing().status == 'active');
+      allow create, update, delete: if false;
+    }
+
+    // 25. Qualification Reference Scraper Run Logs (Server-written only; admin read)
+    match /qualification_scrape_runs/{runId} {
+      allow get: if isValidId(runId) && isAdmin();
+      allow list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // 26. Canonical Vacancies with Resolved Qualification Requirements (Server-written only; public scoped read)
+    match /vacancies/{vacancyId} {
+      allow get: if isValidId(vacancyId) && (
+        isAdmin() ||
+        (resource != null && existing().sector in ['public_sector', 'institution', 'company'])
+      );
+      allow list: if isAdmin() || existing().sector in ['public_sector', 'institution', 'company'];
+      allow create, update, delete: if false;
+    }
+  }
+}

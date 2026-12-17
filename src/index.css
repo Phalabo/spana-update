@@ -1,0 +1,206 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  html {
+    touch-action: manipulation;
+    -webkit-text-size-adjust: 100%;
+    color-scheme: light;
+  }
+
+  html.dark {
+    color-scheme: dark;
+  }
+
+  body {
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    background-color: #f1f5f9;
+    color: #0f172a;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  html.dark body {
+    background-color: #020617;
+    color: #f1f5f9;
+  }
+
+  input,
+  textarea,
+  select,
+  button,
+  [contenteditable="true"] {
+    touch-action: manipulation;
+  }
+
+  @media (min-width: 1025px) and (pointer: fine) {
+    [data-cv-builder-form="true"] input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]),
+    [data-cv-builder-form="true"] textarea,
+    [data-cv-builder-form="true"] select,
+    [data-cv-builder-form="true"] input::placeholder,
+    [data-cv-builder-form="true"] textarea::placeholder {
+      font-size: 0.875rem !important;
+      line-height: 1.25rem;
+    }
+  }
+
+  @media (max-width: 1024px), (pointer: coarse) {
+    input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]),
+    textarea,
+    select,
+    [data-cv-builder-form="true"] input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]),
+    [data-cv-builder-form="true"] textarea,
+    [data-cv-builder-form="true"] select,
+    input::placeholder,
+    textarea::placeholder,
+    [data-cv-builder-form="true"] input::placeholder,
+    [data-cv-builder-form="true"] textarea::placeholder {
+      font-size: 16px !important;
+    }
+  }
+}
+
+.font-serif-heading {
+  font-family: 'Playfair Display', Georgia, serif;
+}
+
+.font-mono-code {
+  font-family: 'JetBrains Mono', monospace;
+}
+
+/* Print portal hidden on screen */
+#print-resume-root {
+  display: none;
+}
+
+/* Hide inline editor hover controls when in dedicated screen Print View */
+[data-print-view="true"] .no-print {
+  display: none !important;
+}
+
+/* Invisible resume page boundary markers (visible only to DOM inspection & print/PDF isolation) */
+[data-cv-page-bounds] {
+  border: 1px solid transparent;
+  box-sizing: border-box;
+}
+
+/* Page break and print styles */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 0;
+  }
+
+  html,
+  body,
+  html.dark,
+  html.dark body {
+    color-scheme: light !important;
+    background: #ffffff !important;
+    color: #111827 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 210mm !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  /* Strictly hide the entire web application chrome (#root) so ONLY the isolated CV pages print */
+  body[data-resume-print-active="true"] #root,
+  body:has(#print-resume-root .print-a4-page) #root {
+    display: none !important;
+    visibility: hidden !important;
+    height: 0 !important;
+    overflow: hidden !important;
+  }
+
+  body[data-resume-print-active="true"] #print-resume-root,
+  body:has(#print-resume-root .print-a4-page) #print-resume-root {
+    display: block !important;
+    position: static !important;
+    width: 210mm !important;
+    height: auto !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+  }
+
+  .print-resume-pages-container {
+    display: block !important;
+    width: 210mm !important;
+    height: auto !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .print-a4-page {
+    position: relative !important;
+    box-sizing: border-box !important;
+    width: 210mm !important;
+    height: 297mm !important;
+    max-height: 297mm !important;
+    overflow: hidden !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    color: #111827 !important;
+    box-shadow: none !important;
+    border: 1px solid transparent !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+    page-break-after: always !important;
+    break-after: page !important;
+  }
+
+  .print-a4-page:last-child {
+    page-break-after: auto !important;
+    break-after: auto !important;
+  }
+
+  .print-a4-page-canvas {
+    width: 794px !important;
+    height: 1123px !important;
+    transform-origin: top left !important;
+    transform: scale(0.996) !important;
+    overflow: hidden !important;
+  }
+
+  .print-watermark {
+    position: absolute !important;
+    bottom: 10px !important;
+    right: 24px !important;
+    font-size: 9.5px !important;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace !important;
+    color: rgba(100, 116, 139, 0.88) !important;
+    z-index: 20 !important;
+    pointer-events: none !important;
+  }
+
+  .no-print,
+  header,
+  nav {
+    display: none !important;
+  }
+}
+
+/* Custom subtle scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(156, 163, 175, 0.4);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(156, 163, 175, 0.7);
+}

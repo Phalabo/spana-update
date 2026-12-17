@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-17T09:33:26.928Z",
+  "targets": [
+    {
+      "targetId": "custom-51cad4d04c5f",
+      "portalId": "custom-51cad4d04c5f",
+      "name": "Lipopo Provincial Government",
+      "sector": "public_sector",
+      "baseUrl": "https://erecruitment.limpopo.gov.za",
+      "entryUrls": [
+        "https://erecruitment.limpopo.gov.za/browse?office=AGRI"
+      ],
+      "allowedHosts": [
+        "erecruitment.limpopo.gov.za",
+        "www.erecruitment.limpopo.gov.za"
+      ],
+      "defaultProvince": "Limpopo",
+      "defaultOrg": "Lipopo Provincial Government",
+      "industry": "General",
+      "enabled": true,
+      "deleted": false,
+      "isBuiltinOverride": false,
+      "addedBy": "f.masingi@gmail.com",
+      "createdAt": "2026-12-15T22:36:42.918Z",
+      "updatedAt": "2026-12-15T22:36:42.918Z"
+    }
+  ]
+}
